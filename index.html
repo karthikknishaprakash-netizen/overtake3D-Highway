@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Highway Overtake</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f172a;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #f8fafc;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    #hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+      gap: 12px;
+    }
+
+    .hud-card {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      padding: 12px 16px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+    }
+
+    .score-main {
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      color: #38bdf8;
+    }
+
+    .score-sub {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 4px;
+    }
+
+    .legend {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+    }
+
+    .legend-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .badge {
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+    }
+
+    .b-bike { background: rgba(250, 204, 21, 0.2); color: #fde047; }
+    .b-car  { background: rgba(52, 211, 153, 0.2); color: #6ee7b7; }
+    .b-trk  { background: rgba(248, 113, 113, 0.22); color: #fca5a5; }
+
+    #popup-toast {
+      position: fixed;
+      top: 22%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 24px;
+      font-weight: 800;
+      color: #fde047;
+      text-shadow: 0 4px 14px rgba(0, 0, 0, 0.75);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.25s ease;
+      z-index: 15;
+    }
+
+    #popup-toast.show {
+      opacity: 1;
+      transform: translate(-50%, -70%);
+    }
+
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 20;
+    }
+
+    #overlay.hidden {
+      display: none;
+    }
+
+    .panel {
+      max-width: 440px;
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 20px;
+      padding: 28px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    .panel h1 {
+      font-size: 28px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    .panel p {
+      color: #cbd5e1;
+      font-size: 14px;
+      line-height: 1.5;
+      margin-bottom: 18px;
+    }
+
+    .rules-box {
+      background: rgba(30, 41, 59, 0.75);
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-bottom: 20px;
+      text-align: left;
+      font-size: 14px;
+    }
+
+    .rules-box div {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .rules-box div:last-child {
+      border-bottom: none;
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 14px 20px;
+      font-size: 16px;
+      font-weight: 700;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      color: #ffffff;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    #touch-controls {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      right: 20px;
+      display: none;
+      justify-content: space-between;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    .touch-btn {
+      pointer-events: auto;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      font-size: 28px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(6px);
+    }
+
+    @media (hover: none), (max-width: 768px) {
+      #touch-controls {
+        display: flex;
+      }
+      .legend {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="hud">
+    <div class="hud-card">
+      <div class="score-main"><span id="score-val">0</span> pts</div>
+      <div class="score-sub">Best: <span id="best-val">0</span> · Speed: <span id="speed-val">90</span> km/h</div>
+    </div>
+
+    <div class="hud-card legend">
+      <div class="legend-row"><span>Scooter / Bike</span><span class="badge b-bike">+1 pt</span></div>
+      <div class="legend-row"><span>Car</span><span class="badge b-car">+2 pts</span></div>
+      <div class="legend-row"><span>Truck</span><span class="badge b-trk">+3 pts</span></div>
+    </div>
+  </div>
+
+  <div id="popup-toast">+2 Car Overtaken!</div>
+
+  <div id="touch-controls">
+    <button class="touch-btn" id="btn-left" aria-label="Steer Left">◀</button>
+    <button class="touch-btn" id="btn-right" aria-label="Steer Right">▶</button>
+  </div>
+
+  <div id="overlay">
+    <div class="panel">
+      <h1 id="overlay-title">3D Highway Overtake</h1>
+      <p id="overlay-desc">
+        Weave through traffic and overtake vehicles cleanly without crashing. Use <strong>Left / Right Arrows</strong> or <strong>A / D</strong> to steer.
+      </p>
+      <div class="rules-box">
+        <div><span>Scooter / Bike</span><span class="badge b-bike">+1 Point</span></div>
+        <div><span>Car</span><span class="badge b-car">+2 Points</span></div>
+        <div><span>Truck</span><span class="badge b-trk">+3 Points</span></div>
+      </div>
+      <button class="btn-primary" id="start-btn">Start Driving</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.169.0/build/three.module.js';
+
+    const canvas = document.getElementById('game-canvas');
+    const scoreEl = document.getElementById('score-val');
+    const bestEl = document.getElementById('best-val');
+    const speedEl = document.getElementById('speed-val');
+    const popupEl = document.getElementById('popup-toast');
+    const overlayEl = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlay-title');
+    const overlayDesc = document.getElementById('overlay-desc');
+    const startBtn = document.getElementById('start-btn');
+    const btnLeft = document.getElementById('btn-left');
+    const btnRight = document.getElementById('btn-right');
+
+    const BEST_KEY = 'highway_overtake_best_3d_v1';
+    let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
+    bestEl.textContent = bestScore;
+
+    // --- Web Audio API Sound Effects ---
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playOvertakeSound(points) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      const baseFreq = points === 3 ? 660 : points === 2 ? 550 : 460;
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.14);
+
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    }
+
+    function playCrashSound() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const bufferSize = audioCtx.sampleRate * 0.28;
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.08));
+      }
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(520, now);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.32, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      noise.start(now);
+    }
+
+    // --- Three.js Scene Setup ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f172a);
+    scene.fog = new THREE.Fog(0x0f172a, 45, 135);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(0, 5.4, 9.5);
+    camera.lookAt(0, 1.2, -12);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.6);
+    dirLight.position.set(12, 24, 10);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 90;
+    const d = 22;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    // --- Road & Environment ---
+    const LANES = [-5.4, -1.8, 1.8, 5.4];
+    const ROAD_WIDTH = 14.4;
+    const ROAD_LENGTH = 170;
+
+    // Ground / shoulders
+    const groundGeo = new THREE.PlaneGeometry(180, ROAD_LENGTH);
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.95 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, -0.02, -45);
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Asphalt road
+    const roadGeo = new THREE.PlaneGeometry(ROAD_WIDTH, ROAD_LENGTH);
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.82 });
+    const road = new THREE.Mesh(roadGeo, roadMat);
+    road.rotation.x = -Math.PI / 2;
+    road.position.set(0, 0, -45);
+    road.receiveShadow = true;
+    scene.add(road);
+
+    // Guardrails / curbs
+    const curbGeo = new THREE.BoxGeometry(0.35, 0.45, ROAD_LENGTH);
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.6 });
+    const leftCurb = new THREE.Mesh(curbGeo, curbMat);
+    leftCurb.position.set(-ROAD_WIDTH / 2 - 0.15, 0.2, -45);
+    leftCurb.castShadow = true;
+    scene.add(leftCurb);
+
+    const rightCurb = new THREE.Mesh(curbGeo, curbMat);
+    rightCurb.position.set(ROAD_WIDTH / 2 + 0.15, 0.2, -45);
+    rightCurb.castShadow = true;
+    scene.add(rightCurb);
+
+    // Animated lane markings
+    const laneStripes = [];
+    const stripeGeo = new THREE.PlaneGeometry(0.18, 3.2);
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const laneDividers = [-3.6, 0, 3.6];
+
+    for (const xPos of laneDividers) {
+      for (let z = 10; z > -130; z -= 8) {
+        const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+        stripe.rotation.x = -Math.PI / 2;
+        stripe.position.set(xPos, 0.01, z);
+        scene.add(stripe);
+        laneStripes.push(stripe);
+      }
+    }
+
+    // Roadside trees / posts for speed sensation
+    const props = [];
+    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.24, 1.6, 8);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
+    const crownGeo = new THREE.ConeGeometry(1.25, 2.8, 8);
+    const crownMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+
+    for (let z = 8; z > -125; z -= 14) {
+      for (const side of [-1, 1]) {
+        const tree = new THREE.Group();
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.position.y = 0.8;
+        trunk.castShadow = true;
+        const crown = new THREE.Mesh(crownGeo, crownMat);
+        crown.position.y = 2.8;
+        crown.castShadow = true;
+        tree.add(trunk, crown);
+        tree.position.set(side * (ROAD_WIDTH / 2 + 3.2), 0, z + (side > 0 ? -5 : 0));
+        scene.add(tree);
+        props.push(tree);
+      }
+    }
+
+    // --- Vehicle Builders ---
+    function createWheel(radius, width) {
+      const wheel = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius, width, 16),
+        new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.7 })
+      );
+      wheel.rotation.z = Math.PI / 2;
+      wheel.castShadow = true;
+      return wheel;
+    }
+
+    function createPlayerCar() {
+      const group = new THREE.Group();
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.45, roughness: 0.28 });
+      const cabinMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, metalness: 0.2, roughness: 0.15 });
+      const lightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.65, 4.1), bodyMat);
+      chassis.position.y = 0.65;
+      chassis.castShadow = true;
+      group.add(chassis);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.58, 2.0), cabinMat);
+      cabin.position.set(0, 1.22, -0.2);
+      cabin.castShadow = true;
+      group.add(cabin);
+
+      // Headlights & taillights
+      for (const sx of [-0.65, 0.65]) {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), lightMat);
+        hl.position.set(sx, 0.68, -2.06);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.08), tailMat);
+        tl.position.set(sx, 0.72, 2.06);
+        group.add(hl, tl);
+      }
+
+      // 4 Wheels
+      const wheelPositions = [
+        [-1.0, 0.38, -1.25],
+        [1.0, 0.38, -1.25],
+        [-1.0, 0.38, 1.25],
+        [1.0, 0.38, 1.25],
+      ];
+      for (const [wx, wy, wz] of wheelPositions) {
+        const w = createWheel(0.38, 0.28);
+        w.position.set(wx, wy, wz);
+        group.add(w);
+      }
+
+      return group;
+    }
+
+    // Traffic types: 'bike' (+1), 'car' (+2), 'truck' (+3)
+    const CAR_COLORS = [0x10b981, 0xf97316, 0xa855f7, 0xec4899, 0xeab308, 0x6366f1];
+    const BIKE_COLORS = [0xfacc15, 0x38bdf8, 0xf43f5e, 0x4ade80];
+    const TRUCK_COLORS = [0xef4444, 0x64748b, 0xd97706, 0x2563eb];
+
+    function createTrafficVehicle(type) {
+      const group = new THREE.Group();
+
+      if (type === 'bike') {
+        // Scooter / Motorcycle -> +1 point
+        const color = BIKE_COLORS[Math.floor(Math.random() * BIKE_COLORS.length)];
+        const frameMat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.3 });
+        const riderMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+        const helmetMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 1.65), frameMat);
+        body.position.y = 0.65;
+        body.castShadow = true;
+        group.add(body);
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.68, 0.45), riderMat);
+        torso.position.set(0, 1.22, 0.1);
+        torso.castShadow = true;
+        group.add(torso);
+
+        const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 14), helmetMat);
+        helmet.position.set(0, 1.72, 0.08);
+        helmet.castShadow = true;
+        group.add(helmet);
+
+        const frontWheel = createWheel(0.32, 0.16);
+        frontWheel.position.set(0, 0.32, -0.62);
+        const rearWheel = createWheel(0.32, 0.16);
+        rearWheel.position.set(0, 0.32, 0.62);
+        group.add(frontWheel, rearWheel);
+
+        return {
+          mesh: group,
+          points: 1,
+          label: 'Scooter / Bike',
+          halfWidth: 0.65,
+          halfLength: 1.05,
+          speedOffset: 4.5,
+        };
+      }
+
+      if (type === 'truck') {
+        // Heavy Truck -> +3 points
+        const cabColor = TRUCK_COLORS[Math.floor(Math.random() * TRUCK_COLORS.length)];
+        const cabMat = new THREE.MeshStandardMaterial({ color: cabColor, roughness: 0.4, metalness: 0.25 });
+        const cargoMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 });
+
+        const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.75, 5.4), cargoMat);
+        cargo.position.set(0, 1.75, 0.7);
+        cargo.castShadow = true;
+        group.add(cargo);
+
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(2.25, 1.95, 1.85), cabMat);
+        cab.position.set(0, 1.32, -2.85);
+        cab.castShadow = true;
+        group.add(cab);
+
+        const wheelCoords = [
+          [-1.18, 0.48, -2.8],
+          [1.18, 0.48, -2.8],
+          [-1.18, 0.48, 0.3],
+          [1.18, 0.48, 0.3],
+          [-1.18, 0.48, 2.3],
+          [1.18, 0.48, 2.3],
+        ];
+        for (const [wx, wy, wz] of wheelCoords) {
+          const w = createWheel(0.48, 0.34);
+          w.position.set(wx, wy, wz);
+          group.add(w);
+        }
+
+        return {
+          mesh: group,
+          points: 3,
+          label: 'Truck',
+          halfWidth: 1.25,
+          halfLength: 3.95,
+          speedOffset: -5.5,
+        };
+      }
+
+      // Standard Car -> +2 points
+      const color = CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)];
+      const bodyMat = new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.3 });
+      const cabinMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.2, roughness: 0.2 });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.65, 4.0), bodyMat);
+      chassis.position.y = 0.65;
+      chassis.castShadow = true;
+      group.add(chassis);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.56, 1.95), cabinMat);
+      cabin.position.set(0, 1.2, -0.15);
+      cabin.castShadow = true;
+      group.add(cabin);
+
+      const wheelCoords = [
+        [-0.98, 0.38, -1.2],
+        [0.98, 0.38, -1.2],
+        [-0.98, 0.38, 1.2],
+        [0.98, 0.38, 1.2],
+      ];
+      for (const [wx, wy, wz] of wheelCoords) {
+        const w = createWheel(0.38, 0.26);
+        w.position.set(wx, wy, wz);
+        group.add(w);
+      }
+
+      return {
+        mesh: group,
+        points: 2,
+        label: 'Car',
+        halfWidth: 1.02,
+        halfLength: 2.08,
+        speedOffset: 0,
+      };
+    }
+
+    const player = createPlayerCar();
+    scene.add(player);
+
+    // --- Game State ---
+    let state = 'menu'; // 'menu' | 'playing' | 'gameover'
+    let score = 0;
+    let roadSpeed = 24; // world units/sec
+    let currentLane = 2; // index in LANES (0..3)
+    let playerX = LANES[currentLane];
+    let spawnTimer = 0;
+    let toastTimeout = null;
+    const traffic = [];
+
+    function showToast(text) {
+      popupEl.textContent = text;
+      popupEl.classList.add('show');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => popupEl.classList.remove('show'), 750);
+    }
+
+    function setScore(newScore) {
+      score = newScore;
+      scoreEl.textContent = score;
+      if (score > bestScore) {
+        bestScore = score;
+        bestEl.textContent = bestScore;
+        localStorage.setItem(BEST_KEY, String(bestScore));
+      }
+    }
+
+    function clearTraffic() {
+      while (traffic.length > 0) {
+        const item = traffic.pop();
+        scene.remove(item.mesh);
+      }
+    }
+
+    function startGame() {
+      ensureAudio();
+      clearTraffic();
+      setScore(0);
+      roadSpeed = 24;
+      currentLane = 2;
+      playerX = LANES[currentLane];
+      player.position.set(playerX, 0, 3.5);
+      player.rotation.set(0, 0, 0);
+      spawnTimer = 0.35;
+      state = 'playing';
+      overlayEl.classList.add('hidden');
+    }
+
+    function gameOver(reason) {
+      if (state === 'gameover') return;
+      state = 'gameover';
+      playCrashSound();
+      overlayTitle.textContent = 'Crash!';
+      overlayDesc.innerHTML = `${reason}<br/>Final Score: <strong>${score} pts</strong> · Best: <strong>${bestScore} pts</strong>`;
+      startBtn.textContent = 'Play Again';
+      overlayEl.classList.remove('hidden');
+    }
+
+    function moveLane(delta) {
+      if (state !== 'playing') return;
+      currentLane = Math.max(0, Math.min(LANES.length - 1, currentLane + delta));
+    }
+
+    // --- Input Listeners ---
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        moveLane(-1);
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        moveLane(1);
+      } else if (e.key === 'Enter' && state !== 'playing') {
+        startGame();
+      }
+    });
+
+    btnLeft.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      ensureAudio();
+      moveLane(-1);
+    });
+
+    btnRight.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      ensureAudio();
+      moveLane(1);
+    });
+
+    startBtn.addEventListener('click', startGame);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- Spawning & Collision ---
+    function spawnVehicle() {
+      const laneIdx = Math.floor(Math.random() * LANES.length);
+      const laneX = LANES[laneIdx];
+      const spawnZ = -105;
+
+      // Avoid overlapping an existing vehicle too close in the same lane
+      for (const v of traffic) {
+        if (Math.abs(v.mesh.position.x - laneX) < 2.2 && Math.abs(v.mesh.position.z - spawnZ) < 16) {
+          return;
+        }
+      }
+
+      const roll = Math.random();
+      const type = roll < 0.36 ? 'bike' : roll < 0.74 ? 'car' : 'truck';
+      const item = createTrafficVehicle(type);
+      item.mesh.position.set(laneX, 0, spawnZ);
+      item.overtaken = false;
+      scene.add(item.mesh);
+      traffic.push(item);
+    }
+
+    function checkCollision(aX, aZ, aHalfW, aHalfL, bX, bZ, bHalfW, bHalfL) {
+      return Math.abs(aX - bX) < (aHalfW + bHalfW) * 0.86 &&
+             Math.abs(aZ - bZ) < (aHalfL + bHalfL) * 0.86;
+    }
+
+    // --- Main Loop ---
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      const activeSpeed = state === 'playing' ? roadSpeed : 12;
+
+      // Scroll lane stripes
+      for (const stripe of laneStripes) {
+        stripe.position.z += activeSpeed * dt;
+        if (stripe.position.z > 14) {
+          stripe.position.z -= 144;
+        }
+      }
+
+      // Scroll roadside trees
+      for (const prop of props) {
+        prop.position.z += activeSpeed * dt;
+        if (prop.position.z > 14) {
+          prop.position.z -= 140;
+        }
+      }
+
+      if (state === 'playing') {
+        // Gradually increase highway speed
+        roadSpeed = Math.min(48, 24 + score * 0.35);
+        speedEl.textContent = Math.round(roadSpeed * 3.75);
+
+        // Smooth lateral steering + tilt
+        const targetX = LANES[currentLane];
+        const prevX = playerX;
+        playerX += (targetX - playerX) * Math.min(1, dt * 13);
+        const lateralVel = (playerX - prevX) / Math.max(dt, 0.001);
+
+        player.position.x = playerX;
+        player.rotation.z = -lateralVel * 0.025;
+        player.rotation.y = -lateralVel * 0.02;
+
+        // Spawn traffic
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnVehicle();
+          const minInterval = Math.max(0.45, 1.15 - roadSpeed * 0.014);
+          spawnTimer = minInterval + Math.random() * 0.45;
+        }
+
+        // Update traffic & check overtakes / crashes
+        const playerHalfW = 0.98;
+        const playerHalfL = 2.08;
+
+        for (let i = traffic.length - 1; i >= 0; i--) {
+          const v = traffic[i];
+          // Traffic moves slower than player's relative highway speed
+          const relSpeed = Math.max(8, roadSpeed - 11 + v.speedOffset);
+          v.mesh.position.z += relSpeed * dt;
+
+          // Collision check
+          if (checkCollision(
+            player.position.x, player.position.z, playerHalfW, playerHalfL,
+            v.mesh.position.x, v.mesh.position.z, v.halfWidth, v.halfLength
+          )) {
+            gameOver(`You collided with a ${v.label}.`);
+            break;
+          }
+
+          // Overtake check: vehicle's rear passes behind player's front without colliding
+          if (!v.overtaken && (v.mesh.position.z - v.halfLength) > (player.position.z + playerHalfL)) {
+            v.overtaken = true;
+            setScore(score + v.points);
+            playOvertakeSound(v.points);
+            showToast(`+${v.points} ${v.label} Overtaken!`);
+          }
+
+          // Remove vehicles far behind camera
+          if (v.mesh.position.z > 18) {
+            scene.remove(v.mesh);
+            traffic.splice(i, 1);
+          }
+        }
+      } else {
+        player.rotation.z *= 0.88;
+        player.rotation.y *= 0.88;
+      }
+
+      // Subtle camera follow on X
+      camera.position.x += (player.position.x * 0.65 - camera.position.x) * Math.min(1, dt * 6);
+      camera.lookAt(player.position.x * 0.4, 1.2, -12);
+
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</h
